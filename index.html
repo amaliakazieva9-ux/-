@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Успеваемость — трекер</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --card-2: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px 14px 48px;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    h1 { font-size: 1.35rem; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin: 0 0 16px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    button, label.btn {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 13px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    button.primary { background: #0284c7; border-color: #38bdf8; font-weight: 600; }
+    .grid { display: grid; gap: 12px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .title { font-weight: 700; font-size: 1rem; }
+    .badge {
+      font-size: 0.78rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--card-2);
+      color: var(--accent);
+      white-space: nowrap;
+    }
+    .meta { color: var(--muted); font-size: 0.84rem; margin: 4px 0 10px; }
+    .inputs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .field label { display: block; font-size: 0.76rem; color: var(--muted); margin-bottom: 4px; }
+    .field input {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 1rem;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 12px;
+      font-size: 0.88rem;
+      background: rgba(15, 23, 42, 0.7);
+      padding: 10px;
+      border-radius: 10px;
+    }
+    .ok { color: var(--ok); font-weight: 700; }
+    .warn { color: var(--warn); font-weight: 700; }
+    input[type="file"] { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Успеваемость — трекер</h1>
+    <p class="sub">Данные сохраняются в браузере. Запятая и точка в дробных числах работают одинаково.</p>
+    <div class="toolbar">
+      <button class="primary" id="exportJson">Скачать бэкап (JSON)</button>
+      <label class="btn" for="importJson">Загрузить бэкап</label>
+      <input type="file" id="importJson" accept=".json,application/json" />
+      <button id="resetAll">Сбросить ввод</button>
+    </div>
+    <div class="grid" id="list"></div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "grades_pwa_v1";
+    const SUBJECTS = [
+      { id: "lep", name: "Ландшафтно-экологическое планирование", teachers: "Степаненко, Бондаренко", form: "ЭКЗ", hours: 72, classes: 36, weight: 1.11, goal: 78 },
+      { id: "mei", name: "Методы экологических исследований", teachers: "Курбанова, Бондаренко", form: "ЗАЧ", hours: 36, classes: 18, weight: 2.22, goal: 65 },
+      { id: "nir", name: "НИР", teachers: "Зеленская, Бондаренко", form: "ЗАЧ", hours: 54, classes: 27, weight: 1.48, goal: 65 },
+      { id: "nsz", name: "Нормирование и снижение загрязнений", teachers: "Степаненко, Бондаренко", form: "ЭКЗ", hours: 54, classes: 27, weight: 1.48, goal: 78 },
+      { id: "prs", name: "Природные ресурсы Ставрополя", teachers: "Курбанова", form: "ЗАЧ", hours: 36, classes: 18, weight: 2.22, goal: 65 },
+      { id: "soc", name: "Соц экология", teachers: "Зеленская, Прокофьева", form: "ЗАЧ", hours: 36, classes: 18, weight: 2.22, goal: 65 },
+      { id: "tgs", name: "Техногенные системы", teachers: "Халикова, Бондаренко", form: "ЭКЗ", hours: 54, classes: 27, weight: 1.48, goal: 78 },
+      { id: "ech", name: "Экология человека", teachers: "Ковалева, Прокофьева", form: "ЗАЧ", hours: 54, classes: 27, weight: 1.48, goal: 65 }
+    ];
+
+    function parseNum(v) {
+      if (v === "" || v === null || v === undefined) return 0;
+      const n = Number(String(v).replace(",", ".").trim());
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    function fmt(n) {
+      return Number(n).toFixed(2).replace(".", ",");
+    }
+
+    function loadState() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      } catch {
+        return {};
+      }
+    }
+
+    function saveState(state) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function render() {
+      const state = loadState();
+      const list = document.getElementById("list");
+      list.innerHTML = "";
+
+      for (const s of SUBJECTS) {
+        const row = state[s.id] || { attended: "", kt: "", grade: "" };
+        const attended = parseNum(row.attended);
+        const kt = parseNum(row.kt);
+        const grade = parseNum(row.grade);
+
+        const missed = s.classes - attended;
+        const attPts = attended * s.weight;
+        const gradePts = grade * 6;
+        const total = attPts + kt + gradePts;
+        const left = s.goal - total;
+
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="top">
+            <div class="title">${s.name}</div>
+            <div class="badge">${s.form} · цель ${s.goal}</div>
+          </div>
+          <div class="meta">${s.teachers} · ${s.hours} ч (${s.classes} пар) · вес ${fmt(s.weight)}</div>
+          <div class="inputs">
+            <div class="field">
+              <label>Посещено (пар)</label>
+              <input type="text" inputmode="decimal" data-id="${s.id}" data-k="attended" value="${row.attended ?? ""}" />
+            </div>
+            <div class="field">
+              <label>КТ (балл)</label>
+              <input type="text" inputmode="decimal" data-id="${s.id}" data-k="kt" value="${row.kt ?? ""}" />
+            </div>
+            <div class="field">
+              <label>СР оценка</label>
+              <input type="text" inputmode="decimal" data-id="${s.id}" data-k="grade" value="${row.grade ?? ""}" />
+            </div>
+          </div>
+          <div class="stats">
+            <div>Пропущено: <b>${fmt(missed)}</b></div>
+            <div>Посещение: <b>${fmt(attPts)}</b></div>
+            <div>Оценки (×6): <b>${fmt(gradePts)}</b></div>
+            <div>ИТОГО: <b class="${total >= s.goal ? "ok" : "warn"}">${fmt(total)}</b> (осталось ${left <= 0 ? "0,00" : fmt(left)})</div>
+          </div>
+        `;
+        list.appendChild(card);
+      }
+
+      list.querySelectorAll("input").forEach((inp) => {
+        inp.addEventListener("input", (e) => {
+          const st = loadState();
+          const id = e.target.dataset.id;
+          const k = e.target.dataset.k;
+          st[id] = st[id] || { attended: "", kt: "", grade: "" };
+          st[id][k] = e.target.value;
+          saveState(st);
+          render();
+        });
+      });
+    }
+
+    document.getElementById("exportJson").addEventListener("click", () => {
+      const blob = new Blob([localStorage.getItem(STORAGE_KEY) || "{}"], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "uspevaemost-backup.json";
+      a.click();
+    });
+
+    document.getElementById("importJson").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          JSON.parse(reader.result);
+          localStorage.setItem(STORAGE_KEY, reader.result);
+          render();
+        } catch {
+          alert("Некорректный JSON-файл");
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById("resetAll").addEventListener("click", () => {
+      if (confirm("Очистить все введённые посещения, КТ и оценки?")) {
+        localStorage.removeItem(STORAGE_KEY);
+        render();
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>
