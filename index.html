@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
+   <link rel="manifest" href="./manifest.json" />
   <title>Успеваемость — трекер</title>
   <style>
     :root {
@@ -87,7 +88,14 @@
     input[type="file"] { display: none; }
   </style>
 </head>
-<body>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+        </script>
+  <body>
   <div class="wrap">
     <h1>Успеваемость — трекер</h1>
     <p class="sub">Данные сохраняются в браузере. Запятая и точка в дробных числах работают одинаково.</p>
